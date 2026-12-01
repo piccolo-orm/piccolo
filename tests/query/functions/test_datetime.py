@@ -132,8 +132,8 @@ class TestAtTimeZone(AsyncTableTest):
         ).save()
 
         for timezone in (
-            "EST",
-            zoneinfo.ZoneInfo("EST"),
+            "America/Panama",
+            zoneinfo.ZoneInfo("America/Panama"),
             datetime.timedelta(hours=5),
         ):
             self.assertEqual(

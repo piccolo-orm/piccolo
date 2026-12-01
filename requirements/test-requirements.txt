@@ -4,3 +4,4 @@ pytest-cov==7.1.0
 pytest==9.0.3
 python-dateutil==2.9.0
 typing-extensions>=4.15.0
+tzdata>=2025.2
