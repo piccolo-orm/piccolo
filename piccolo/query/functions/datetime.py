@@ -272,11 +272,11 @@ class AtTimeZone(QueryString):
                 starts = Timestamptz()
 
             >>> await Signing.select(
-            ...     AtTimeZone(Signing.starts, 'EST', alias='starts_est'),
+            ...     AtTimeZone(Signing.starts, 'America/New_York', alias='starts_ny'),
             ...     Signing.starts,
             ... )
             [{
-                'starts_est': datetime.datetime(
+                'starts_ny': datetime.datetime(
                     2026, 12, 20, 5, 0
                 ),
                 'starts': datetime.datetime(
@@ -285,7 +285,8 @@ class AtTimeZone(QueryString):
             }]
 
         :param timezone:
-            Valid arguments are ``'EST'``, ``ZoneInfo('EST')`` and
+            Valid arguments are ``'America/New_York'``,
+            ``ZoneInfo('America/New_York')`` and
             ``timedelta(hours=5)``.
 
         """  # noqa: E501
