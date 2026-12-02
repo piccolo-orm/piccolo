@@ -29,6 +29,22 @@ class TestWhere(unittest.TestCase):
         with self.assertRaises(ValueError):
             Band.name.is_in([])
 
+    def test_is_in_empty_collections(self):
+        """
+        An empty tuple or set should be rejected like an empty list, otherwise
+        the query contains ``IN ()``, which is invalid in Postgres.
+        """
+        for values in ((), set(), frozenset()):
+            with self.assertRaises(ValueError):
+                Band.name.is_in(values)
+
+    def test_is_in_tuple(self):
+        _where = Band.name.is_in(("Pythonistas", "Rustaceans"))
+        self.assertEqual(
+            _where.__str__(),
+            "\"band\".\"name\" IN ('Pythonistas', 'Rustaceans')",
+        )
+
     def test_is_in_subquery(self):
         _where = Band.id.is_in(
             Concert.select(Concert.band_1).where(Concert.band_1 == 1)
@@ -50,6 +66,11 @@ class TestWhere(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             Band.name.not_in([])
+
+    def test_not_in_empty_collections(self):
+        for values in ((), set(), frozenset()):
+            with self.assertRaises(ValueError):
+                Band.name.not_in(values)
 
     def test_not_in_subquery(self):
         _where = Band.id.not_in(

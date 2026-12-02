@@ -620,7 +620,7 @@ class Column(Selectable):
     def is_in(self, values: Union[Select, QueryString, list[Any]]) -> Where:
         from piccolo.query.methods.select import Select
 
-        if isinstance(values, list):
+        if isinstance(values, (list, tuple, set, frozenset)):
             if len(values) == 0:
                 raise ValueError(
                     "The `values` list argument must contain at least one "
@@ -638,7 +638,7 @@ class Column(Selectable):
     def not_in(self, values: Union[Select, QueryString, list[Any]]) -> Where:
         from piccolo.query.methods.select import Select
 
-        if isinstance(values, list):
+        if isinstance(values, (list, tuple, set, frozenset)):
             if len(values) == 0:
                 raise ValueError(
                     "The `values` list argument must contain at least one "
