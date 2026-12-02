@@ -78,9 +78,7 @@ class GetOrCreate(
 
         # If it's a complex `where`, there can be several column values to
         # extract e.g. (Band.name == 'Pythonistas') & (Band.popularity == 1000)
-        if isinstance(self.where, Where):
-            data[self.where.column] = self.where.value
-        elif isinstance(self.where, And):
+        if isinstance(self.where, (Where, And)):
             for column, value in self.where.get_column_values().items():
                 if len(column._meta.call_chain) == 0:
                     # Make sure we only set the value if the column belongs

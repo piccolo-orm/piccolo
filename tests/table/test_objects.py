@@ -129,6 +129,60 @@ class TestGetOrCreate(DBTestCase):
         self.assertEqual(instance.name, "Pink Floyd")
         self.assertEqual(instance.popularity, 100)
 
+    def test_is_null_where_clause(self):
+        """
+        Make sure `get_or_create` works when the where clause is a single
+        `is_null` check, or a comparison with `None`.
+        """
+        instance = (
+            Band.objects()
+            .get_or_create(
+                Band.manager.is_null(),
+                defaults={Band.name: "Pink Floyd"},
+            )
+            .run_sync()
+        )
+        self.assertTrue(instance._was_created)
+        self.assertIsNone(instance.manager)
+
+        found = (
+            Band.objects()
+            .get_or_create(Band.manager == None)  # noqa: E711
+            .run_sync()
+        )
+        self.assertFalse(found._was_created)
+        self.assertEqual(found.id, instance.id)
+
+    def test_where_clause_without_a_single_value(self):
+        """
+        If a single where clause doesn't say what a column's value has to be
+        (for example ``>``, ``like``, ``is_in``), then it shouldn't be used to
+        set a value when the row is created. The ``defaults`` should be used
+        instead.
+        """
+        for where in (
+            Band.popularity > 1000,
+            Band.name.like("Pink%"),
+            Band.name.is_in(["Pink Floyd"]),
+        ):
+            with self.subTest(where=where):
+                instance = (
+                    Band.objects()
+                    .get_or_create(
+                        where,
+                        defaults={
+                            Band.name: "Created",
+                            Band.popularity: 5,
+                        },
+                    )
+                    .run_sync()
+                )
+                self.assertTrue(instance._was_created)
+                self.assertEqual(instance.name, "Created")
+                self.assertEqual(instance.popularity, 5)
+
+                Band.delete(force=True).run_sync()
+
     def test_complex_where_clause(self):
         """
         Make sure `get_or_create` works with complex where clauses.
