@@ -7,8 +7,9 @@ Changes
 Frozen query improvements
 ~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The ``output`` and ``callback`` clauses can now be used with frozen queries,
-and frozen queries can now be awaited directly:
+Fixed some bugs with the ``output`` clause on frozen queries. The ``callback``
+clause can now be used with frozen queries, and frozen queries can now be
+awaited directly:
 
 .. code-block:: python
 
