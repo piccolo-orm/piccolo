@@ -444,6 +444,14 @@ class CallbackDelegate:
         else:
             self._callbacks[on].append(Callback(kind=on, target=callbacks))
 
+    def copy(self) -> CallbackDelegate:
+        return self.__class__(
+            _callbacks={
+                kind: list(callbacks)
+                for kind, callbacks in self._callbacks.items()
+            }
+        )
+
     async def invoke(self, results: Any, *, kind: CallbackType) -> Any:
         """
         Utility function that invokes the registered callbacks in the correct
@@ -521,6 +529,9 @@ class ColumnsDelegate:
         ]
 
         self.selected_columns = non_secret
+
+    def copy(self) -> ColumnsDelegate:
+        return self.__class__(selected_columns=list(self.selected_columns))
 
 
 @dataclass
