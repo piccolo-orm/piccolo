@@ -360,6 +360,9 @@ class FrozenQuery:
     def run_sync(self, *args, **kwargs):
         return self.query.run_sync(*args, **kwargs)
 
+    def __await__(self):
+        return self.run().__await__()
+
     def __getattr__(self, name: str):
         if hasattr(self.query, name):
             raise AttributeError(
