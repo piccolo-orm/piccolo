@@ -6,8 +6,8 @@ from unittest import mock
 from piccolo.columns import Integer, Varchar
 from piccolo.query.base import FrozenQuery, Query
 from piccolo.table import Table
-from tests.base import AsyncMock, DBTestCase, sqlite_only
-from tests.example_apps.music.tables import Band
+from tests.base import AsyncMock, DBTestCase, TableTest, sqlite_only
+from tests.example_apps.music.tables import Band, RecordingStudio
 
 
 @dataclass
@@ -76,6 +76,52 @@ class TestFreeze(DBTestCase):
         # so normalise them.
         self.assertEqual(result.replace(" ", ""), '[{"name":"Pythonistas"}]')
 
+    def test_nested_output(self):
+        """
+        Make sure ``output(nested=True)`` still works with frozen queries.
+        """
+        self.insert_rows()
+
+        result = (
+            Band.select(Band.name, Band.manager.name)
+            .where(Band.name == "Pythonistas")
+            .output(nested=True)
+            .freeze()
+            .run_sync()
+        )
+        self.assertEqual(
+            result, [{"name": "Pythonistas", "manager": {"name": "Guido"}}]
+        )
+
+    def test_callback(self):
+        """
+        Make sure frozen queries still invoke their callbacks.
+        """
+        self.insert_rows()
+
+        def count_rows(rows: list) -> int:
+            return len(rows)
+
+        self.assertEqual(
+            Band.select(Band.name).callback(count_rows).freeze().run_sync(), 3
+        )
+        self.assertEqual(
+            Band.objects().callback(count_rows).freeze().run_sync(), 3
+        )
+
+    def test_changes_after_freezing(self):
+        """
+        Adding columns or callbacks to the original query after freezing it
+        shouldn't change what the frozen query returns.
+        """
+        self.insert_rows()
+
+        query = Band.select(Band.name).where(Band.name == "Pythonistas")
+        frozen_query = query.freeze()
+        query.columns(Band.popularity).callback(lambda rows: len(rows))
+
+        self.assertEqual(frozen_query.run_sync(), [{"name": "Pythonistas"}])
+
     @sqlite_only
     def test_frozen_performance(self):
         """
@@ -126,3 +172,30 @@ class TestFreeze(DBTestCase):
 
         with self.assertRaises(AttributeError):
             query.where(Band.name == "Pythonistas")
+
+
+class TestFreezeLoadJSON(TableTest):
+    tables = [RecordingStudio]
+    json = {"a": 123}
+
+    def test_load_json(self):
+        """
+        Make sure ``output(load_json=True)`` still works with frozen queries,
+        both when columns are specified and when they aren't.
+        """
+        RecordingStudio(
+            {
+                RecordingStudio.facilities: self.json,
+                RecordingStudio.facilities_b: self.json,
+            }
+        ).save().run_sync()
+
+        for query in (
+            RecordingStudio.select(
+                RecordingStudio.facilities, RecordingStudio.facilities_b
+            ),
+            RecordingStudio.select(),
+        ):
+            result = query.output(load_json=True).freeze().run_sync()
+            self.assertEqual(result[0]["facilities"], self.json)
+            self.assertEqual(result[0]["facilities_b"], self.json)

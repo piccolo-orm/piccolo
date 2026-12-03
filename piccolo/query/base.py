@@ -326,13 +326,18 @@ class Query(Generic[TableInstance, QueryResponseType]):
             table=self.table, frozen_querystrings=querystrings
         )
 
-        if hasattr(self, "limit_delegate"):
-            # Needed for `response_handler`
-            query.limit_delegate = self.limit_delegate.copy()  # type: ignore
-
-        if hasattr(self, "output_delegate"):
-            # Needed for `_process_results`
-            query.output_delegate = self.output_delegate.copy()  # type: ignore
+        # These delegates are still used once the query has run - by
+        # `_process_results`, `response_handler` and the callbacks in `run`.
+        for delegate_name in (
+            "limit_delegate",
+            "output_delegate",
+            "columns_delegate",
+            "callback_delegate",
+        ):
+            if hasattr(self, delegate_name):
+                setattr(
+                    query, delegate_name, getattr(self, delegate_name).copy()
+                )
 
         return FrozenQuery(query=query)
 
@@ -354,6 +359,9 @@ class FrozenQuery:
 
     def run_sync(self, *args, **kwargs):
         return self.query.run_sync(*args, **kwargs)
+
+    def __await__(self):
+        return self.run().__await__()
 
     def __getattr__(self, name: str):
         if hasattr(self.query, name):
