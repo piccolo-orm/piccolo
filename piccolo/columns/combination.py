@@ -92,12 +92,7 @@ class And(Combination):
         """
         output = {}
         for combinable in (self.first, self.second):
-            if isinstance(combinable, Where):
-                if combinable.operator == Equal:
-                    output[combinable.column] = combinable.value
-                elif combinable.operator == IsNull:
-                    output[combinable.column] = None
-            elif isinstance(combinable, And):
+            if isinstance(combinable, (Where, And)):
                 output.update(combinable.get_column_values())
 
         return output
@@ -174,6 +169,19 @@ class Where(CombinableMixin):
             self.values = [self.clean_value(i) for i in values]  # type: ignore
 
         self.operator = operator
+
+    def get_column_values(self) -> dict[Column, Any]:
+        """
+        Used by ``get_or_create`` to know which value to assign if the row
+        doesn't exist in the database. Only ``==`` and ``is_null`` say what
+        the value of the column has to be, so nothing is returned for any
+        other operator.
+        """
+        if self.operator == Equal:
+            return {self.column: self.value}
+        elif self.operator == IsNull:
+            return {self.column: None}
+        return {}
 
     def clean_value(self, value: Any) -> Any:
         """
