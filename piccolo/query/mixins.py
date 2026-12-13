@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import asyncio
 import collections.abc
 import itertools
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -15,6 +15,13 @@ from piccolo.custom_types import Combinable
 from piccolo.querystring import QueryString
 from piccolo.utils.list import flatten
 from piccolo.utils.sql_values import convert_to_sql_value
+
+if sys.version_info >= (3, 14):
+    from inspect import iscoroutinefunction
+else:
+    # Unlike the inspect version, this also detects functions which use the
+    # legacy ``_is_coroutine`` marker (e.g. asgiref's ``sync_to_async``).
+    from asyncio import iscoroutinefunction
 
 if TYPE_CHECKING:  # pragma: no cover
     from piccolo.querystring import Selectable
@@ -462,7 +469,7 @@ class CallbackDelegate:
         transformed results.
         """
         for callback in self._callbacks[kind]:
-            if asyncio.iscoroutinefunction(callback.target):
+            if iscoroutinefunction(callback.target):
                 results = await callback.target(results)
             else:
                 results = callback.target(results)
