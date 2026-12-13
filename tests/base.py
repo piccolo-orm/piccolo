@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import decimal
 import sys
 from typing import Optional
@@ -159,12 +158,6 @@ class AsyncMock(MagicMock):
     This is a workaround for the fact that MagicMock is not async compatible in
     Python 3.7.
     """
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        # this makes asyncio.iscoroutinefunction(AsyncMock()) return True
-        self._is_coroutine = asyncio.coroutines._is_coroutine
 
     async def __call__(self, *args, **kwargs):
         return super(AsyncMock, self).__call__(*args, **kwargs)

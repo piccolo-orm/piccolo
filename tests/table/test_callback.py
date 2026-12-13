@@ -1,6 +1,6 @@
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
-from tests.base import AsyncMock, DBTestCase
+from tests.base import DBTestCase
 from tests.example_apps.music.tables import Band
 
 
