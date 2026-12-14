@@ -152,11 +152,11 @@ class MathDelegate:
         self,
         column_name: str,
         operator: Literal["+", "-", "/", "*"],
-        value: Union[int, float, Integer],
+        value: Union[int, float, Integer, decimal.Decimal, Decimal],
         reverse: bool = False,
     ) -> QueryString:
-        if isinstance(value, Integer):
-            column: Integer = value
+        if isinstance(value, (Integer, Decimal)):
+            column: Integer | Decimal = value
             if len(column._meta.call_chain) > 0:
                 raise ValueError(
                     "Adding values across joins isn't currently supported."
@@ -165,14 +165,14 @@ class MathDelegate:
             return QueryString(
                 f'"{column_name}" {operator} "{other_column_name}"'
             )
-        elif isinstance(value, (int, float)):
+        elif isinstance(value, (int, float, decimal.Decimal)):
             if reverse:
                 return QueryString(f'{{}} {operator} "{column_name}"', value)
             else:
                 return QueryString(f'"{column_name}" {operator} {{}}', value)
         else:
             raise ValueError(
-                "Only integers, floats, and other Integer columns can be "
+                "Only integers, floats, decimal.Decimal and other Integer columns can be "
                 "added."
             )
 
@@ -1528,6 +1528,7 @@ class Numeric(Column):
     """
 
     value_type = decimal.Decimal
+    math_delegate = MathDelegate()
 
     @property
     def column_type(self):
@@ -1592,6 +1593,90 @@ class Numeric(Column):
 
     def __set__(self, obj, value: Union[decimal.Decimal, None]):
         obj.__dict__[self._meta.name] = value
+
+    ###########################################################################
+    # For update queries
+
+    def __add__(self, value: Union[int, float, Integer]) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="+",
+            value=value,
+        )
+
+    def __radd__(self, value: Union[int, float, Integer]) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="+",
+            value=value,
+            reverse=True,
+        )
+
+    def __sub__(self, value: Union[int, float, Integer]) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="-",
+            value=value,
+        )
+
+    def __rsub__(self, value: Union[int, float, Integer]) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="-",
+            value=value,
+            reverse=True,
+        )
+
+    def __mul__(self, value: Union[int, float, Integer]) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="*",
+            value=value,
+        )
+
+    def __rmul__(self, value: Union[int, float, Integer]) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="*",
+            value=value,
+            reverse=True,
+        )
+
+    def __truediv__(self, value: Union[int, float, Integer]) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="/",
+            value=value,
+        )
+
+    def __rtruediv__(
+        self, value: Union[int, decimal.Decimal, Integer, Decimal]
+    ) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="/",
+            value=value,
+            reverse=True,
+        )
+
+    def __floordiv__(
+        self, value: Union[int, decimal.Decimal, Integer, Decimal]
+    ) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="/",
+            value=value,
+        )
+
+    def __rfloordiv__(
+        self, value: Union[int, decimal.Decimal, Integer, Decimal]
+    ) -> QueryString:
+        return self.math_delegate.get_querystring(
+            column_name=self._meta.db_column_name,
+            operator="/",
+            value=value,
+            reverse=True,
+        )
 
 
 class Decimal(Numeric):
