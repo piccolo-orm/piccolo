@@ -13,6 +13,7 @@ from piccolo.schema import SchemaManager
 from piccolo.table import Table
 from tests.base import (
     DBTestCase,
+    engine_is,
     engine_version_lt,
     engines_only,
     is_running_sqlite,
@@ -71,6 +72,105 @@ class TestRenameColumn(DBTestCase):
         self._test_rename(
             existing_column=Band.popularity, new_column_name="order"
         )
+
+
+class TestAlterDDL(TestCase):
+    """
+    Check generated ``ALTER TABLE`` SQL. These tests don't need a database.
+    """
+
+    def test_single_rename_column(self):
+        """
+        A single alteration is still one statement.
+        """
+        query = Band.alter().rename_column(Band.popularity, "rating")
+        self.assertEqual(
+            list(query.default_ddl),
+            ['ALTER TABLE "band" RENAME COLUMN "popularity" TO "rating"'],
+        )
+
+    def test_single_drop_default(self):
+        query = Band.alter().drop_default(Band.popularity)
+        self.assertEqual(
+            list(query.default_ddl),
+            ['ALTER TABLE "band" ALTER COLUMN "popularity" DROP DEFAULT'],
+        )
+
+    def test_rename_column_with_drop_default(self):
+        """
+        Postgres can't comma-join ``RENAME COLUMN`` with other ``ALTER TABLE``
+        actions (https://github.com/piccolo-orm/piccolo/issues/1466).
+
+        Regular actions run first so they still refer to the original column
+        names, then the rename.
+        """
+        query = (
+            Band.alter()
+            .rename_column(Band.popularity, "rating")
+            .drop_default(Band.popularity)
+        )
+        self.assertEqual(
+            list(query.default_ddl),
+            [
+                'ALTER TABLE "band" ALTER COLUMN "popularity" DROP DEFAULT',
+                'ALTER TABLE "band" RENAME COLUMN "popularity" TO "rating"',
+            ],
+        )
+
+    def test_multiple_regular_alterations(self):
+        """
+        Ordinary sub-commands are still combined on Postgres.
+        """
+        query = (
+            Band.alter()
+            .drop_default(Band.popularity)
+            .set_null(Band.name, True)
+        )
+        ddl = list(query.default_ddl)
+
+        if engine_is("sqlite"):
+            self.assertEqual(
+                ddl,
+                [
+                    'ALTER TABLE "band" ALTER COLUMN "popularity" '
+                    "DROP DEFAULT",
+                    'ALTER TABLE "band" ALTER COLUMN "name" DROP NOT NULL',
+                ],
+            )
+        else:
+            self.assertEqual(
+                ddl,
+                [
+                    'ALTER TABLE "band" ALTER COLUMN "popularity" '
+                    'DROP DEFAULT, ALTER COLUMN "name" DROP NOT NULL'
+                ],
+            )
+
+    def test_rename_table_and_set_schema_are_last(self):
+        """
+        ``RENAME TO`` and ``SET SCHEMA`` must come after other statements,
+        which still quote the original table name.
+        """
+        query = (
+            Band.alter()
+            .add_column("members", Integer(null=True, default=None))
+            .rename_column(Band.popularity, "rating")
+            .rename_constraint("band_name_key", "band_title_key")
+            .set_schema("schema_1")
+            .rename_table("act")
+        )
+        ddl = list(query.default_ddl)
+
+        self.assertEqual(len(ddl), 5)
+        self.assertIn("ADD COLUMN", ddl[0])
+        self.assertIn('RENAME COLUMN "popularity" TO "rating"', ddl[1])
+        self.assertIn(
+            "RENAME CONSTRAINT band_name_key TO band_title_key", ddl[2]
+        )
+        self.assertTrue(ddl[3].endswith('SET SCHEMA "schema_1"'))
+        self.assertTrue(ddl[4].endswith("RENAME TO act"))
+        for statement in ddl:
+            self.assertTrue(statement.startswith('ALTER TABLE "band"'))
 
 
 class TestRenameTable(DBTestCase):
@@ -228,6 +328,37 @@ class TestMultiple(DBTestCase):
         column_names = response[0].keys()
         self.assertIn("column_a", column_names)
         self.assertIn("column_b", column_names)
+
+
+@engines_only("postgres", "cockroach")
+class TestRenameColumnWithDropDefault(DBTestCase):
+    """
+    Combining ``rename_column`` with another alteration in one chain must
+    execute on Postgres (https://github.com/piccolo-orm/piccolo/issues/1466).
+    """
+
+    def test_rename_column_and_drop_default(self):
+        self.insert_row()
+
+        Band.alter().set_default(Band.popularity, 0).run_sync()
+        definition = self.get_postgres_column_definition(
+            tablename="band", column_name="popularity"
+        )
+        self.assertIsNotNone(definition.column_default)
+
+        Band.alter().rename_column(Band.name, "title").drop_default(
+            Band.popularity
+        ).run_sync()
+
+        response = Band.raw("SELECT * FROM band").run_sync()
+        column_names = response[0].keys()
+        self.assertIn("title", column_names)
+        self.assertNotIn("name", column_names)
+
+        definition = self.get_postgres_column_definition(
+            tablename="band", column_name="popularity"
+        )
+        self.assertIsNone(definition.column_default)
 
 
 # TODO - test more conversions.

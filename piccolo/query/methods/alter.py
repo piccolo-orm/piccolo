@@ -765,16 +765,15 @@ class Alter(DDL):
         if self._drop_table is not None:
             return [self._drop_table.ddl]
 
-        query = f"ALTER TABLE {self.table._meta.get_formatted_tablename()}"
+        prefix = f"ALTER TABLE {self.table._meta.get_formatted_tablename()}"
 
-        alterations = [
+        # Regular ALTER TABLE actions. Postgres can comma-join these in a
+        # single statement; SQLite can only run one per statement.
+        combined = [
             i.ddl
             for i in itertools.chain(
                 self._add,
                 self._add_foreign_key_constraint,
-                self._rename_columns,
-                self._rename_table,
-                self._rename_constraint,
                 self._drop,
                 self._drop_constraint,
                 self._drop_default,
@@ -787,20 +786,40 @@ class Alter(DDL):
                 self._add_identity,
                 self._set_identity,
                 self._set_digits,
-                self._set_schema,
                 self._add_constraint,
-                self._drop_constraint,
+            )
+        ]
+
+        # RENAME COLUMN, RENAME CONSTRAINT, SET SCHEMA, and RENAME TO are
+        # standalone ALTER TABLE forms in Postgres (and Cockroach), and
+        # cannot be mixed with other actions in one statement:
+        # https://github.com/piccolo-orm/piccolo/issues/1466
+        #
+        # Order: regular actions first (they still refer to the original
+        # column and table names), then column/constraint renames, then
+        # SET SCHEMA and RENAME TO last so earlier statements still target
+        # the original table identity quoted by ``prefix``.
+        standalone = [
+            i.ddl
+            for i in itertools.chain(
+                self._rename_columns,
+                self._rename_constraint,
+                self._set_schema,
+                self._rename_table,
             )
         ]
 
         if self.engine_type == "sqlite":
             # Can only perform one alter statement at a time.
-            return [f"{query} {i}" for i in alterations]
+            alterations = combined + standalone
+            return [f"{prefix} {i}" for i in alterations]
 
-        # Postgres can perform them all at once:
-        query += ",".join(f" {i}" for i in alterations)
-
-        return [query]
+        statements: list[str] = []
+        if combined:
+            statements.append(prefix + ",".join(f" {i}" for i in combined))
+        for alteration in standalone:
+            statements.append(f"{prefix} {alteration}")
+        return statements or [prefix]
 
 
 Self = TypeVar("Self", bound=Alter)
