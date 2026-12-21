@@ -107,7 +107,9 @@ migrations_folder_path
 ~~~~~~~~~~~~~~~~~~~~~~
 
 Specifies where your app's migrations are stored. By default, a folder called
-``piccolo_migrations`` is used.
+``piccolo_migrations`` is used. Set it to ``None`` to disable migrations for
+the app - migration commands will skip the app, and trying to create a new
+migration for it will raise an error.
 
 table_classes
 ~~~~~~~~~~~~~

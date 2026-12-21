@@ -95,6 +95,14 @@ class TestAppConfig(TestCase):
         )
         self.assertEqual(config.resolved_migrations_folder_path, __file__)
 
+    def test_migrations_disabled(self):
+        """
+        ``migrations_folder_path`` can be ``None``, to disable migrations
+        for the app.
+        """
+        config = AppConfig(app_name="music", migrations_folder_path=None)
+        self.assertIsNone(config.resolved_migrations_folder_path)
+
     def test_get_table_with_name(self):
         """
         Register a table, then test retrieving it.
