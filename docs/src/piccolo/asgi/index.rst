@@ -20,7 +20,7 @@ will ask for your preferences on which libraries to use.
 Routing frameworks
 ******************
 
-`Starlette <https://www.starlette.io/>`_, `FastAPI <https://fastapi.tiangolo.com/>`_,
+`Starlette <https://starlette.dev/>`_, `FastAPI <https://fastapi.tiangolo.com/>`_,
 `BlackSheep <https://www.neoteroi.dev/blacksheep/>`_,
 `Litestar <https://litestar.dev/>`_, `Ravyn <https://www.ravyn.dev/>`_,
 `Lilya <https://lilya.dev/>`_,
@@ -40,7 +40,7 @@ API, as they have built-in OpenAPI support.
 Web servers
 ************
 
-`Uvicorn <https://www.uvicorn.org/>`_,
+`Uvicorn <https://uvicorn.dev/>`_,
 `Hypercorn <https://hypercorn.readthedocs.io/en/latest/>`_
 and `Granian <https://github.com/emmett-framework/granian>`_ 
 are available as ASGI servers.
