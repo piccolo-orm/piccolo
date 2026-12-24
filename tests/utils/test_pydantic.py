@@ -1,5 +1,5 @@
 import decimal
-from typing import Optional, cast
+from typing import Any, Optional, Union, cast, get_args, get_origin
 from unittest import TestCase
 
 import pydantic
@@ -25,6 +25,18 @@ from piccolo.columns import (
 from piccolo.columns.column_types import ForeignKey
 from piccolo.table import Table
 from piccolo.utils.pydantic import create_pydantic_model
+
+
+def nested_model(annotation: Any) -> type[pydantic.BaseModel]:
+    """
+    Nullable foreign keys are annotated as ``Optional[<model>]``, so unwrap
+    the annotation to get the nested model.
+    """
+    if get_origin(annotation) is Union:
+        annotation = next(
+            i for i in get_args(annotation) if i is not type(None)
+        )
+    return cast(type[pydantic.BaseModel], annotation)
 
 
 class TestVarcharColumn(TestCase):
@@ -648,9 +660,8 @@ class TestNestedModel(TestCase):
 
         #######################################################################
 
-        ManagerModel = cast(
-            type[pydantic.BaseModel],
-            BandModel.model_fields["manager"].annotation,
+        ManagerModel = nested_model(
+            BandModel.model_fields["manager"].annotation
         )
         self.assertTrue(issubclass(ManagerModel, pydantic.BaseModel))
         self.assertEqual(
@@ -659,9 +670,8 @@ class TestNestedModel(TestCase):
 
         #######################################################################
 
-        CountryModel = cast(
-            type[pydantic.BaseModel],
-            ManagerModel.model_fields["country"].annotation,
+        CountryModel = nested_model(
+            ManagerModel.model_fields["country"].annotation
         )
         self.assertTrue(issubclass(CountryModel, pydantic.BaseModel))
         self.assertEqual(
@@ -699,9 +709,8 @@ class TestNestedModel(TestCase):
 
         BandModel = create_pydantic_model(table=Band, nested=(Band.manager,))
 
-        ManagerModel = cast(
-            type[pydantic.BaseModel],
-            BandModel.model_fields["manager"].annotation,
+        ManagerModel = nested_model(
+            BandModel.model_fields["manager"].annotation
         )
         self.assertTrue(issubclass(ManagerModel, pydantic.BaseModel))
         self.assertEqual(
@@ -721,9 +730,8 @@ class TestNestedModel(TestCase):
             table=Band, nested=(Band.manager._.country,)
         )
 
-        ManagerModel = cast(
-            type[pydantic.BaseModel],
-            BandModel.model_fields["manager"].annotation,
+        ManagerModel = nested_model(
+            BandModel.model_fields["manager"].annotation
         )
         self.assertTrue(issubclass(ManagerModel, pydantic.BaseModel))
         self.assertEqual(
@@ -737,9 +745,8 @@ class TestNestedModel(TestCase):
         )
         self.assertIs(AssistantManagerType, Optional[int])
 
-        CountryModel = cast(
-            type[pydantic.BaseModel],
-            ManagerModel.model_fields["country"].annotation,
+        CountryModel = nested_model(
+            ManagerModel.model_fields["country"].annotation
         )
         self.assertTrue(issubclass(CountryModel, pydantic.BaseModel))
         self.assertEqual(
@@ -757,9 +764,8 @@ class TestNestedModel(TestCase):
         VenueModel = ConcertModel.model_fields["venue"].annotation
         self.assertIs(VenueModel, Optional[int])
 
-        BandModel = cast(
-            type[pydantic.BaseModel],
-            ConcertModel.model_fields["band_1"].annotation,
+        BandModel = nested_model(
+            ConcertModel.model_fields["band_1"].annotation
         )
         self.assertTrue(issubclass(BandModel, pydantic.BaseModel))
         self.assertEqual(
@@ -768,9 +774,8 @@ class TestNestedModel(TestCase):
         )
         self.assertEqual(BandModel.__qualname__, "Concert.band_1")
 
-        ManagerModel = cast(
-            type[pydantic.BaseModel],
-            BandModel.model_fields["manager"].annotation,
+        ManagerModel = nested_model(
+            BandModel.model_fields["manager"].annotation
         )
         self.assertTrue(issubclass(ManagerModel, pydantic.BaseModel))
         self.assertEqual(
@@ -796,13 +801,14 @@ class TestNestedModel(TestCase):
             model_name="MyConcertModel",
         )
 
-        BandModel = cast(
-            type[pydantic.BaseModel],
-            MyConcertModel.model_fields["band_1"].annotation,
+        BandModel = nested_model(
+            MyConcertModel.model_fields["band_1"].annotation
         )
         self.assertEqual(BandModel.__qualname__, "MyConcertModel.band_1")
 
-        ManagerModel = BandModel.model_fields["manager"].annotation
+        ManagerModel = nested_model(
+            BandModel.model_fields["manager"].annotation
+        )
         self.assertEqual(
             ManagerModel.__qualname__, "MyConcertModel.band_1.manager"
         )
@@ -828,9 +834,8 @@ class TestNestedModel(TestCase):
             table=Band, nested=True, include_default_columns=True
         )
 
-        ManagerModel = cast(
-            type[pydantic.BaseModel],
-            BandModel.model_fields["manager"].annotation,
+        ManagerModel = nested_model(
+            BandModel.model_fields["manager"].annotation
         )
         self.assertTrue(issubclass(ManagerModel, pydantic.BaseModel))
         self.assertEqual(
@@ -838,9 +843,8 @@ class TestNestedModel(TestCase):
             ["id", "name", "country"],
         )
 
-        CountryModel = cast(
-            type[pydantic.BaseModel],
-            ManagerModel.model_fields["country"].annotation,
+        CountryModel = nested_model(
+            ManagerModel.model_fields["country"].annotation
         )
         self.assertTrue(issubclass(CountryModel, pydantic.BaseModel))
         self.assertEqual(
@@ -873,21 +877,16 @@ class TestRecursionDepth(TestCase):
             table=Concert, nested=True, max_recursion_depth=2
         )
 
-        VenueModel = cast(
-            type[pydantic.BaseModel],
-            ConcertModel.model_fields["venue"].annotation,
+        VenueModel = nested_model(
+            ConcertModel.model_fields["venue"].annotation
         )
         self.assertTrue(issubclass(VenueModel, pydantic.BaseModel))
 
-        BandModel = cast(
-            type[pydantic.BaseModel],
-            ConcertModel.model_fields["band"].annotation,
-        )
+        BandModel = nested_model(ConcertModel.model_fields["band"].annotation)
         self.assertTrue(issubclass(BandModel, pydantic.BaseModel))
 
-        ManagerModel = cast(
-            type[pydantic.BaseModel],
-            BandModel.model_fields["manager"].annotation,
+        ManagerModel = nested_model(
+            BandModel.model_fields["manager"].annotation
         )
         self.assertTrue(issubclass(ManagerModel, pydantic.BaseModel))
 
@@ -961,3 +960,42 @@ class TestPydanticExtraFields(TestCase):
 
         with pytest.raises(pydantic_core._pydantic_core.SchemaError):
             create_pydantic_model(Band, pydantic_config=config)
+
+
+class TestNullableForeignKeyNested(TestCase):
+    """
+    Make sure nullable foreign keys accept ``None`` when they're converted to
+    nested models, and when ``include_readable`` is used.
+    """
+
+    def setUp(self):
+        class Manager(Table):
+            name = Varchar()
+
+        class Band(Table):
+            name = Varchar()
+            manager = ForeignKey(Manager, null=True)
+
+        self.Band = Band
+
+    def test_nested(self):
+        BandModel = create_pydantic_model(self.Band, nested=True)
+        model = BandModel(name="Pythonistas", manager=None)
+        self.assertIsNone(model.manager)
+
+        schema = BandModel.model_json_schema()["properties"]["manager"]
+        self.assertIn({"type": "null"}, schema["anyOf"])
+
+    def test_nested_all_optional(self):
+        BandModel = create_pydantic_model(
+            self.Band, nested=True, all_optional=True
+        )
+        model = BandModel.model_validate_json('{"manager": null}')
+        self.assertIsNone(model.manager)
+
+    def test_include_readable(self):
+        BandModel = create_pydantic_model(self.Band, include_readable=True)
+        model = BandModel(
+            name="Pythonistas", manager=None, manager_readable=None
+        )
+        self.assertIsNone(model.manager_readable)
