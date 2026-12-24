@@ -34,8 +34,12 @@ class CheckMigrationManager(BaseMigrationManager):
             if self.app_name not in ["all", app_name]:
                 continue
 
+            migrations_folder_path = app_config.resolved_migrations_folder_path
+            if migrations_folder_path is None:
+                continue
+
             migration_modules = self.get_migration_modules(
-                app_config.resolved_migrations_folder_path
+                migrations_folder_path
             )
             ids = self.get_migration_ids(migration_modules)
             for _id in ids:
