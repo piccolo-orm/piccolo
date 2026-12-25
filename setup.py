@@ -59,7 +59,7 @@ setup(
     author_email="dan@dantownsend.co.uk",
     python_requires=">=3.10.0",
     url="https://github.com/piccolo-orm/piccolo",
-    packages=find_packages(exclude=("tests",)),
+    packages=find_packages(include=("piccolo", "piccolo.*")),
     package_data={
         "": [
             "templates/*",
