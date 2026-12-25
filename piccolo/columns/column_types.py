@@ -80,7 +80,7 @@ from piccolo.columns.operators.comparison import (
 )
 from piccolo.columns.operators.string import Concat
 from piccolo.columns.reference import LazyTableReference
-from piccolo.querystring import QueryString
+from piccolo.querystring import Operation, QueryString
 from piccolo.utils.encoding import dump_json
 from piccolo.utils.warnings import colored_warning
 
@@ -162,14 +162,14 @@ class MathDelegate:
                     "Adding values across joins isn't currently supported."
                 )
             other_column_name = value._meta.db_column_name
-            return QueryString(
+            return Operation(
                 f'"{column_name}" {operator} "{other_column_name}"'
             )
         elif isinstance(value, (int, float)):
             if reverse:
-                return QueryString(f'{{}} {operator} "{column_name}"', value)
+                return Operation(f'{{}} {operator} "{column_name}"', value)
             else:
-                return QueryString(f'"{column_name}" {operator} {{}}', value)
+                return Operation(f'"{column_name}" {operator} {{}}', value)
         else:
             raise ValueError(
                 "Only integers, floats, and other Integer columns can be "
@@ -260,14 +260,14 @@ class TimedeltaDelegate:
 
         if engine_type in ("postgres", "cockroach"):
             value_string = self.get_postgres_interval_string(interval=value)
-            return QueryString(
+            return Operation(
                 f'"{column_name}" {operator} INTERVAL {value_string}',
             )
         elif engine_type == "sqlite":
             if isinstance(column, Interval):
                 # SQLite doesn't have a proper Interval type. Instead we store
                 # the number of seconds.
-                return QueryString(
+                return Operation(
                     f'CAST("{column_name}" AS REAL) {operator} {value.total_seconds()}'  # noqa: E501
                 )
             elif isinstance(column, (Timestamp, Timestamptz)):

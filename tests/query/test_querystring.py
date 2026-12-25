@@ -99,6 +99,27 @@ class TestQueryStringOperators(TestCase):
             ("SELECT price % $1", [1]),
         )
 
+    def test_nested_operations(self):
+        """
+        Make sure the order of operations is the same as in Python.
+        """
+        a, b = QueryString("a"), QueryString("b")
+
+        for query, expected in (
+            ((a + 1) * 2, ("(a + $1) * $2", [1, 2])),
+            ((a - 1) / 2, ("(a - $1) / $2", [1, 2])),
+            ((a + 1) % 2, ("(a + $1) % $2", [1, 2])),
+            ((a * 2) ** 3, ("(a * $1) ^ $2", [2, 3])),
+            (a - (b - 1), ("a - (b - $1)", [1])),
+            (a / (b * 2), ("a / (b * $1)", [2])),
+            (((a + 1) * 2) - 3, ("((a + $1) * $2) - $3", [1, 2, 3])),
+            # Brackets aren't required here:
+            (a + b, ("a + b", [])),
+            ((a + 1) > 2, ("a + $1 > $2", [1, 2])),
+        ):
+            with self.subTest(expected=expected[0]):
+                self.assertEqual(query.compile_string(), expected)
+
     def test_like(self):
         query = QueryString("strip(name)").like("Python%")
         self.assertIsInstance(query, QueryString)

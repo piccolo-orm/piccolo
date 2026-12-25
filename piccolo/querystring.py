@@ -285,11 +285,25 @@ class QueryString(Selectable):
 
         return Coalesce(self, value, alias=self._alias)
 
+    def _get_operation(self, operator: str, value: Any) -> Operation:
+        """
+        If either side is already an arithmetic operation, we add brackets, so
+        the database evaluates it in the same order as Python. Otherwise
+        ``(Band.popularity + 10) * 2`` becomes ``"popularity" + 10 * 2``.
+        """
+        return Operation(
+            f"{{}} {operator} {{}}",
+            *(
+                QueryString("({})", i) if isinstance(i, Operation) else i
+                for i in (self, value)
+            ),
+        )
+
     def __add__(self, value) -> QueryString:
-        return QueryString("{} + {}", self, value)
+        return self._get_operation("+", value)
 
     def __sub__(self, value) -> QueryString:
-        return QueryString("{} - {}", self, value)
+        return self._get_operation("-", value)
 
     def __gt__(self, value) -> QueryString:
         return QueryString("{} > {}", self, value)
@@ -304,16 +318,16 @@ class QueryString(Selectable):
         return QueryString("{} <= {}", self, value)
 
     def __truediv__(self, value) -> QueryString:
-        return QueryString("{} / {}", self, value)
+        return self._get_operation("/", value)
 
     def __mul__(self, value) -> QueryString:
-        return QueryString("{} * {}", self, value)
+        return self._get_operation("*", value)
 
     def __pow__(self, value) -> QueryString:
-        return QueryString("{} ^ {}", self, value)
+        return self._get_operation("^", value)
 
     def __mod__(self, value) -> QueryString:
-        return QueryString("{} % {}", self, value)
+        return self._get_operation("%", value)
 
     def is_in(self, value) -> QueryString:
         return QueryString("{} IN {}", self, value)
@@ -326,6 +340,16 @@ class QueryString(Selectable):
 
     def ilike(self, value: str) -> QueryString:
         return QueryString("{} ILIKE {}", self, value)
+
+
+class Operation(QueryString):
+    """
+    The result of an arithmetic operation, for example
+    ``Band.popularity + 10``. It lets us know when brackets are required - see
+    ``QueryString._get_operation``.
+    """
+
+    __slots__ = ()
 
 
 class Unquoted(QueryString):
