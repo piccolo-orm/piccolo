@@ -254,6 +254,20 @@ class M2MAddRelated:
     m2m: M2M
     rows: Sequence[Table]
     extra_column_values: dict[Union[Column, str], Any]
+    ignore_conflicts: bool = False
+
+    def __post_init__(self):
+        if not self.ignore_conflicts:
+            return
+
+        engine = self.target_row._meta.db
+
+        if engine.engine_type == "sqlite" and engine.get_version_sync() < 3.35:
+            # Without the RETURNING clause, we can't tell if a row was skipped.
+            raise NotImplementedError(
+                "SQLite versions lower than 3.35 don't support "
+                "`ignore_conflicts`."
+            )
 
     @property
     def resolved_extra_column_values(self) -> dict[str, Any]:
@@ -262,11 +276,43 @@ class M2MAddRelated:
             for i, j in self.extra_column_values.items()
         }
 
+    async def _insert_ignoring_conflicts(self, unsaved: Sequence[Table]):
+        """
+        The rows are inserted one at a time because ``DO NOTHING`` doesn't
+        return the rows it skips, so with a bulk insert we can't tell which row
+        each of the returned primary keys belongs to.
+        """
+        table = self.rows[0].__class__
+        primary_key = table._meta.primary_key
+        generated = primary_key.generated
+
+        for row in unsaved:
+            query = table.insert(row)
+            value = getattr(row, primary_key._meta.name)
+
+            # If the database generates the primary key, then the row can't
+            # already exist, so a conflict is a genuine error.
+            if not isinstance(value, QueryString):
+                if generated is None or generated.writable:
+                    query = query.on_conflict(
+                        target=primary_key, action="DO NOTHING"
+                    )
+                elif await table.exists().where(primary_key == value).run():
+                    # Inserts leave out read only primary keys, so there
+                    # wouldn't be a conflict - we'd get a duplicate row.
+                    row._exists_in_db = True
+                    continue
+
+            await query.run()
+            row._exists_in_db = True
+
     async def _run(self):
         rows = self.rows
         unsaved = [i for i in rows if not i._exists_in_db]
 
-        if unsaved:
+        if unsaved and self.ignore_conflicts:
+            await self._insert_ignoring_conflicts(unsaved)
+        elif unsaved:
             await rows[0].__class__.insert(*unsaved).run()
 
         joining_table = self.m2m._meta.resolved_joining_table
@@ -295,7 +341,12 @@ class M2MAddRelated:
             )
             joining_table_rows.append(joining_table_row)
 
-        return await joining_table.insert(*joining_table_rows).run()
+        query = joining_table.insert(*joining_table_rows)
+
+        if self.ignore_conflicts:
+            query = query.on_conflict(action="DO NOTHING")
+
+        return await query.run()
 
     async def run(self):
         """
