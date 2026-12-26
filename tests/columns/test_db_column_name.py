@@ -2,6 +2,7 @@ from typing import Optional
 
 from piccolo.columns.column_types import ForeignKey, Integer, Serial, Varchar
 from piccolo.table import Table, create_db_tables_sync, drop_db_tables_sync
+from piccolo.testing.test_case import AsyncTableTest
 from tests.base import DBTestCase, engine_is, engines_only
 
 
@@ -309,3 +310,62 @@ class TestDBColumnName(DBTestCase):
                 }
             ],
         )
+
+
+class Label(Table):
+    code = Varchar(primary_key=True, db_column_name="label_code")
+    name = Varchar()
+
+
+class Artist(Table):
+    name = Varchar(primary_key=True)
+    label = ForeignKey(Label)
+
+
+class TestJoinPrimaryKeyDBColumnName(AsyncTableTest):
+    """
+    Make sure joins work when the primary key of the related table has a
+    ``db_column_name`` specified.
+    """
+
+    tables = [Label, Artist]
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await Label.insert(
+            Label(code="a", name="Label A"), Label(code="b", name="Label B")
+        )
+        await Artist.insert(
+            Artist(name="Artist A", label="a"),
+            Artist(name="Artist B", label="b"),
+        )
+
+    async def test_select(self):
+        self.assertListEqual(
+            await Artist.select(Artist.name, Artist.label.name).order_by(
+                Artist.name
+            ),
+            [
+                {"name": "Artist A", "label.name": "Label A"},
+                {"name": "Artist B", "label.name": "Label B"},
+            ],
+        )
+
+    async def test_where(self):
+        self.assertListEqual(
+            await Artist.select(Artist.name).where(
+                Artist.label.name == "Label B"
+            ),
+            [{"name": "Artist B"}],
+        )
+
+    async def test_prefetch(self):
+        artist = (
+            await Artist.objects(Artist.label)
+            .where(Artist.name == "Artist A")
+            .first()
+        )
+        assert artist is not None
+        self.assertIsInstance(artist.label, Label)
+        self.assertEqual(artist.label.code, "a")
+        self.assertEqual(artist.label.name, "Label A")
