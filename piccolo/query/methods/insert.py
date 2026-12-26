@@ -96,6 +96,12 @@ class Insert(
         """
         Assign the ids of the created rows to the model instances.
         """
+        if len(results) != len(self.add_delegate._add):
+            # Some rows were skipped, for example by
+            # ON CONFLICT DO NOTHING. The returned rows cannot be
+            # matched to the instances by position, so leave the
+            # ids unset rather than assigning the wrong id.
+            return
         for index, row in enumerate(results):
             table_instance: Table = self.add_delegate._add[index]
             setattr(
