@@ -115,6 +115,14 @@ class SchemaSnapshot:
                             for key, value in alter_column.params.items():
                                 setattr(column._meta, key, value)
                                 column._meta.params.update({key: value})
+                                # Foreign keys also store these separately.
+                                if isinstance(column, ForeignKey) and key in (
+                                    "on_delete",
+                                    "on_update",
+                                ):
+                                    setattr(
+                                        column._foreign_key_meta, key, value
+                                    )
 
                             # If the column type has changed, we need to update
                             # it.

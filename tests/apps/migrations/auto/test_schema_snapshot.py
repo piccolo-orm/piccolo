@@ -5,6 +5,7 @@ from piccolo.apps.migrations.auto import (
     MigrationManager,
     SchemaSnapshot,
 )
+from piccolo.columns.base import OnDelete, OnUpdate
 from piccolo.columns.column_types import ForeignKey
 from piccolo.constraints import Unique
 from piccolo.table import Table
@@ -237,6 +238,63 @@ class TestSchemaSnaphot(TestCase):
         snapshot = schema_snapshot.get_snapshot()
 
         self.assertTrue(snapshot[0].columns[0]._meta.unique)
+
+    def test_alter_foreign_key_rules(self):
+        """
+        Make sure the foreign key's ``on_delete`` and ``on_update`` are the
+        ones set by the latest migration.
+        """
+
+        class Manager(Table):
+            pass
+
+        manager_1 = MigrationManager(migration_id="1")
+        manager_1.add_table(class_name="Band", tablename="band")
+        manager_1.add_column(
+            table_class_name="Band",
+            tablename="band",
+            column_name="manager",
+            column_class=ForeignKey,
+            column_class_name="ForeignKey",
+            params={
+                "references": Manager,
+                "on_delete": OnDelete.cascade,
+                "on_update": OnUpdate.cascade,
+            },
+        )
+
+        manager_2 = MigrationManager(migration_id="2")
+        manager_2.alter_column(
+            table_class_name="Band",
+            tablename="band",
+            column_name="manager",
+            params={"on_delete": OnDelete.restrict},
+            old_params={"on_delete": OnDelete.cascade},
+            column_class=ForeignKey,
+            old_column_class=ForeignKey,
+        )
+
+        manager_3 = MigrationManager(migration_id="3")
+        manager_3.alter_column(
+            table_class_name="Band",
+            tablename="band",
+            column_name="manager",
+            params={"on_update": OnUpdate.no_action},
+            old_params={"on_update": OnUpdate.cascade},
+            column_class=ForeignKey,
+            old_column_class=ForeignKey,
+        )
+
+        schema_snapshot = SchemaSnapshot(
+            managers=[manager_1, manager_2, manager_3]
+        )
+        column = schema_snapshot.get_snapshot()[0].columns[0]
+        assert isinstance(column, ForeignKey)
+
+        self.assertEqual(column._foreign_key_meta.on_delete, OnDelete.restrict)
+        self.assertEqual(
+            column._foreign_key_meta.on_update, OnUpdate.no_action
+        )
 
     def test_get_table_from_snapshot(self):
         manager_1 = MigrationManager()
