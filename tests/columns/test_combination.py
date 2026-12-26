@@ -65,6 +65,23 @@ class TestWhere(unittest.TestCase):
         with self.assertRaises(ValueError):
             Band.id.not_in(Concert.select().where(Concert.band_1 == 1))
 
+    def test_is_in_constraint(self):
+        """
+        Make sure each of the values is used in a check constraint.
+        """
+        _where = Band.name.is_in(["Pythonistas", Band.manager])
+        self.assertEqual(
+            _where.querystring_for_constraint.__str__(),
+            '"name" IN (\'Pythonistas\', "manager")',
+        )
+
+    def test_not_in_constraint(self):
+        _where = Band.name.not_in(["Pythonistas", Band.manager])
+        self.assertEqual(
+            _where.querystring_for_constraint.__str__(),
+            '"name" NOT IN (\'Pythonistas\', "manager")',
+        )
+
 
 class TestAnd(unittest.TestCase):
     def test_get_column_values(self):
