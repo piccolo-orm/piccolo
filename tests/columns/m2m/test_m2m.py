@@ -3,9 +3,17 @@ import datetime
 import decimal
 import uuid
 from unittest import TestCase
+from unittest.mock import patch
+
+import pytest
 
 from piccolo.utils.encoding import JSONDict
-from tests.base import engines_skip
+from tests.base import (
+    engine_version_lt,
+    engines_only,
+    engines_skip,
+    is_running_sqlite,
+)
 
 try:
     from asyncpg.pgproto.pgproto import UUID as asyncpgUUID
@@ -36,7 +44,9 @@ from piccolo.columns.column_types import (
     Timestamptz,
     Varchar,
 )
+from piccolo.columns.generated import Identity
 from piccolo.columns.m2m import M2M
+from piccolo.constraints import Unique
 from piccolo.engine.finder import engine_finder
 from piccolo.table import Table, create_db_tables_sync, drop_db_tables_sync
 
@@ -211,6 +221,238 @@ class TestM2MCustomPrimaryKey(TestCase):
         self.assertCountEqual(
             [i.name for i in concerts], ["Rockfest", "Classicfest"]
         )
+
+
+###############################################################################
+
+# A schema where the joining table has a unique constraint (added in `setUp`)
+
+
+class Playlist(Table):
+    name = Varchar()
+    tracks = M2M(LazyTableReference("TrackToPlaylist", module_path=__name__))
+    labels = M2M(LazyTableReference("LabelToPlaylist", module_path=__name__))
+
+
+class Track(Table):
+    name = Varchar()
+    code = Varchar(unique=True, null=True, default=None)
+
+
+class TrackToPlaylist(Table):
+    playlist = ForeignKey(Playlist)
+    track = ForeignKey(Track)
+
+
+class Label(Table):
+    id = BigInt(primary_key=True, generated=Identity())
+    name = Varchar()
+
+
+class LabelToPlaylist(Table):
+    playlist = ForeignKey(Playlist)
+    label = ForeignKey(Label)
+
+
+IGNORE_CONFLICTS_SCHEMA = [
+    Playlist,
+    Track,
+    TrackToPlaylist,
+    Label,
+    LabelToPlaylist,
+]
+
+
+@pytest.mark.skipif(
+    is_running_sqlite() and engine_version_lt(3.35),
+    reason="SQLite version not supported",
+)
+class TestAddM2MIgnoreConflicts(TestCase):
+    """
+    https://github.com/piccolo-orm/piccolo/issues/707
+    """
+
+    def setUp(self):
+        create_db_tables_sync(*IGNORE_CONFLICTS_SCHEMA)
+
+        if engine is not None and engine.engine_type == "sqlite":
+            # SQLite can't add constraints to existing tables, which is how
+            # Piccolo creates them.
+            TrackToPlaylist.raw(
+                "CREATE UNIQUE INDEX unique_playlist_track "
+                "ON track_to_playlist(playlist, track)"
+            ).run_sync()
+        else:
+            TrackToPlaylist.alter().add_constraint(
+                Unique(
+                    [TrackToPlaylist.playlist, TrackToPlaylist.track],
+                    name="unique_playlist_track",
+                )
+            ).run_sync()
+
+        self.playlist = Playlist.objects().create(name="Rock").run_sync()
+
+        # High enough to not clash with any auto generated primary keys.
+        Track.insert(
+            Track(id=1001, name="Track 1"),
+            Track(id=1002, name="Track 2"),
+        ).run_sync()
+
+    def tearDown(self):
+        drop_db_tables_sync(*IGNORE_CONFLICTS_SCHEMA)
+
+    def add_tracks(self, *tracks: Table):
+        return self.playlist.add_m2m(
+            *tracks,
+            m2m=Playlist.tracks,
+            ignore_conflicts=True,
+        ).run_sync()
+
+    def get_linked_names(self) -> list[str]:
+        return (
+            TrackToPlaylist.select(TrackToPlaylist.track.name)
+            .where(TrackToPlaylist.playlist == self.playlist)
+            .order_by(TrackToPlaylist.track.name)
+            .output(as_list=True)
+            .run_sync()
+        )
+
+    def test_related_row_exists(self):
+        """
+        Existing related rows are linked, and aren't modified. The new rows
+        around them must be linked using their own primary keys.
+        """
+        tracks = [
+            Track(id=1001, name="Changed"),
+            Track(name="Track 3"),
+            Track(id=1002, name="Changed"),
+            Track(id=1004, name="Track 4"),
+        ]
+        response = self.add_tracks(*tracks)
+
+        self.assertEqual(len(response), 4)
+        self.assertListEqual(
+            self.get_linked_names(),
+            ["Track 1", "Track 2", "Track 3", "Track 4"],
+        )
+        self.assertEqual(Track.count().run_sync(), 4)
+
+        # Make sure the instances have the correct primary keys.
+        track_3 = Track.objects().get(Track.name == "Track 3").run_sync()
+        assert track_3 is not None
+        self.assertListEqual(
+            [i.id for i in tracks], [1001, track_3.id, 1002, 1004]
+        )
+
+    def test_same_row_twice(self):
+        """
+        The same row can be passed in several times - either as the same
+        object, or as different objects with the same primary key.
+        """
+        track_3 = Track(name="Track 3")
+        response = self.add_tracks(
+            track_3,
+            track_3,
+            Track(id=1004, name="Track 4"),
+            Track(id=1004, name="Track 4"),
+        )
+
+        self.assertEqual(len(response), 2)
+        self.assertListEqual(self.get_linked_names(), ["Track 3", "Track 4"])
+        self.assertEqual(Track.count().run_sync(), 4)
+
+    def test_link_exists(self):
+        """
+        Existing links are skipped, but any new ones are still created.
+        """
+        track_1 = Track.objects().get(Track.id == 1001).run_sync()
+        track_2 = Track.objects().get(Track.id == 1002).run_sync()
+        assert track_1 is not None and track_2 is not None
+
+        self.assertEqual(len(self.add_tracks(track_1)), 1)
+        self.assertEqual(len(self.add_tracks(track_1, track_2)), 1)
+        self.assertEqual(self.add_tracks(track_1, track_2), [])
+        self.assertListEqual(self.get_linked_names(), ["Track 1", "Track 2"])
+
+    def test_identity_primary_key(self):
+        """
+        Identity primary keys are left out of inserts, so there's no conflict
+        in the database - make sure we don't create a duplicate row instead.
+        """
+        label = Label(name="Label 1")
+        label.save().run_sync()
+
+        self.playlist.add_m2m(
+            Label(id=label.id, name="Changed"),
+            Label(name="Label 2"),
+            m2m=Playlist.labels,
+            ignore_conflicts=True,
+        ).run_sync()
+
+        self.assertListEqual(
+            Label.select(Label.name)
+            .order_by(Label.name)
+            .output(as_list=True)
+            .run_sync(),
+            ["Label 1", "Label 2"],
+        )
+        self.assertListEqual(
+            LabelToPlaylist.select(LabelToPlaylist.label.name)
+            .order_by(LabelToPlaylist.label.name)
+            .output(as_list=True)
+            .run_sync(),
+            ["Label 1", "Label 2"],
+        )
+
+    def test_mixed_tables(self):
+        """
+        Rows from another table must be rejected, otherwise we'd link to
+        whichever track happens to have the same primary key.
+        """
+        with self.assertRaises(TypeError):
+            self.add_tracks(Track(name="Track 3"), Label(name="Label 1"))
+
+        self.assertListEqual(self.get_linked_names(), [])
+        self.assertEqual(Label.count().run_sync(), 0)
+
+    def test_other_unique_column(self):
+        """
+        We can't tell which existing row to link to if a column besides the
+        primary key conflicts, so it's still an error.
+        """
+        Track(name="Track 3", code="abc").save().run_sync()
+
+        with self.assertRaises(Exception) as manager:
+            self.add_tracks(Track(id=1004, name="Track 4", code="abc"))
+
+        self.assertIn("unique", str(manager.exception).lower())
+        self.assertListEqual(self.get_linked_names(), [])
+
+    def test_disabled(self):
+        """
+        Without the option, conflicts still raise an exception.
+        """
+        track_1 = Track.objects().get(Track.id == 1001).run_sync()
+        assert track_1 is not None
+        self.playlist.add_m2m(track_1, m2m=Playlist.tracks).run_sync()
+
+        for track in (track_1, Track(id=1002, name="Track 2")):
+            with self.assertRaises(Exception) as manager:
+                self.playlist.add_m2m(track, m2m=Playlist.tracks).run_sync()
+            self.assertIn("unique", str(manager.exception).lower())
+
+        self.assertListEqual(self.get_linked_names(), ["Track 1"])
+
+    @engines_only("sqlite")
+    def test_old_sqlite_version(self):
+        """
+        Older SQLite versions can't tell us which rows were skipped.
+        """
+        with patch.object(
+            type(Track._meta.db), "get_version_sync", return_value=3.34
+        ):
+            with self.assertRaises(NotImplementedError):
+                self.add_tracks(Track(id=1001, name="Track 1"))
 
 
 ###############################################################################

@@ -736,6 +736,7 @@ class Table(metaclass=TableMetaclass):
         *rows: Table,
         m2m: M2M,
         extra_column_values: dict[Union[Column, str], Any] = {},
+        ignore_conflicts: bool = False,
     ) -> M2MAddRelated:
         """
         Save the row if it doesn't already exist in the database, and insert
@@ -774,12 +775,56 @@ class Table(metaclass=TableMetaclass):
                     }
                 )
 
+        :param ignore_conflicts:
+            By default, an exception is raised if you add an unsaved row whose
+            primary key is already in the database, or a link which violates a
+            unique constraint on the joining table. If ``True``, these are
+            skipped instead (using ``ON CONFLICT DO NOTHING``), and existing
+            rows are left unchanged. Only newly created links are returned.
+
+            Duplicate links can only be detected if the joining table has a
+            unique constraint on the two foreign keys - without it, duplicate
+            links are still created:
+
+            .. code-block:: python
+
+                from piccolo.constraints import Unique
+
+                class GenreToBand(Table):
+                    band = ForeignKey(Band)
+                    genre = ForeignKey(Genre)
+                    unique_band_genre = Unique([band, genre])
+
+            With SQLite, create a unique index using raw SQL instead, as it
+            doesn't support adding constraints to existing tables, which is how
+            Piccolo creates them.
+
+            We can then safely add the same genre multiple times:
+
+            .. code-block:: python
+
+                await band.add_m2m(
+                    Genre(id=1, name="Rock"),
+                    m2m=Band.genres,
+                    ignore_conflicts=True
+                )
+
+            Related rows are only matched using their primary key. If a
+            different unique column conflicts, an exception is still raised.
+            Any unique constraint on the joining table (including its primary
+            key) causes a conflicting link to be skipped, not just the one on
+            the foreign keys.
+
+            Each unsaved row is inserted using a separate query. SQLite 3.35
+            or above is required.
+
         """
         return M2MAddRelated(
             target_row=self,
             rows=rows,
             m2m=m2m,
             extra_column_values=extra_column_values,
+            ignore_conflicts=ignore_conflicts,
         )
 
     def remove_m2m(self, *rows: Table, m2m: M2M) -> M2MRemoveRelated:
