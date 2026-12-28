@@ -65,6 +65,32 @@ class TestWhere(unittest.TestCase):
         with self.assertRaises(ValueError):
             Band.id.not_in(Concert.select().where(Concert.band_1 == 1))
 
+    def test_is_in_constraint(self):
+        """
+        Make sure each of the values is used in an `is_in` check constraint.
+
+        https://github.com/piccolo-orm/piccolo/issues/1485
+
+        """
+        _where = Concert.band_1.is_in([1, Concert.band_2])
+        self.assertEqual(
+            _where.querystring_for_constraint.__str__(),
+            '"band_1" IN (1, "band_2")',
+        )
+
+    def test_not_in_constraint(self):
+        """
+        Make sure each of the values is used in a `not_in` check constraint.
+
+        https://github.com/piccolo-orm/piccolo/issues/1485
+
+        """
+        _where = Concert.band_1.not_in([1, Concert.band_2])
+        self.assertEqual(
+            _where.querystring_for_constraint.__str__(),
+            '"band_1" NOT IN (1, "band_2")',
+        )
+
 
 class TestAnd(unittest.TestCase):
     def test_get_column_values(self):

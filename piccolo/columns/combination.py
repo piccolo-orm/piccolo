@@ -287,8 +287,8 @@ class Where(CombinableMixin):
                     values=[
                         (
                             QueryString(stringify_column(value))
-                            if isinstance(self.value, Column)
-                            else self.value
+                            if isinstance(value, Column)
+                            else value
                         )
                         for value in self.values  # type: ignore
                     ]
