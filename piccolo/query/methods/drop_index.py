@@ -26,7 +26,8 @@ class DropIndex(Query):
     @property
     def column_names(self) -> list[str]:
         return [
-            i._meta.name if isinstance(i, Column) else i for i in self.columns
+            i._meta.db_column_name if isinstance(i, Column) else i
+            for i in self.columns
         ]
 
     @property
