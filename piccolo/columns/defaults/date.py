@@ -97,9 +97,7 @@ class DateCustom(Default):
 
     @classmethod
     def from_date(cls, instance: datetime.date):
-        return cls(
-            year=instance.year, month=instance.month, day=instance.month
-        )
+        return cls(year=instance.year, month=instance.month, day=instance.day)
 
 
 # Might add an enum back which encapsulates all of the options.

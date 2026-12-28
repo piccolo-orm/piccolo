@@ -22,6 +22,7 @@ from piccolo.columns.column_types import (
     TimestampNow,
     Varchar,
 )
+from piccolo.columns.defaults.date import DateCustom
 from piccolo.columns.defaults.numeric import (
     InfinityDecimal,
     NegativeInfinityDecimal,
@@ -152,3 +153,19 @@ class TestDatetime(TestCase):
             TimestamptzCustom.from_datetime(datetime_obj).datetime,
             datetime_obj,
         )
+
+
+class TestDate(TestCase):
+
+    def test_date(self):
+        """
+        Make sure we can create a `DateCustom` from a date, and then convert it
+        back into the same date again.
+        """
+        date_obj = datetime.date(year=2025, month=3, day=30)
+
+        self.assertEqual(DateCustom.from_date(date_obj).date, date_obj)
+
+        column = Date(default=date_obj)
+        self.assertEqual(column.default.python(), date_obj)
+        self.assertEqual(column.default.postgres, "'2025-03-30'")
