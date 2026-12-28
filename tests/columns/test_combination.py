@@ -72,10 +72,10 @@ class TestWhere(unittest.TestCase):
         https://github.com/piccolo-orm/piccolo/issues/1485
 
         """
-        _where = Band.name.is_in(["Pythonistas", Band.manager])
+        _where = Concert.band_1.is_in([1, Concert.band_2])
         self.assertEqual(
             _where.querystring_for_constraint.__str__(),
-            '"name" IN (\'Pythonistas\', "manager")',
+            '"band_1" IN (1, "band_2")',
         )
 
     def test_not_in_constraint(self):
@@ -85,10 +85,10 @@ class TestWhere(unittest.TestCase):
         https://github.com/piccolo-orm/piccolo/issues/1485
 
         """
-        _where = Band.name.not_in(["Pythonistas", Band.manager])
+        _where = Concert.band_1.not_in([1, Concert.band_2])
         self.assertEqual(
             _where.querystring_for_constraint.__str__(),
-            '"name" NOT IN (\'Pythonistas\', "manager")',
+            '"band_1" NOT IN (1, "band_2")',
         )
 
 
