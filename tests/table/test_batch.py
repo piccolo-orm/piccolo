@@ -136,6 +136,45 @@ class TestBatchRaw(DBTestCase):
         self.assertEqual(iterations, _iterations)
 
 
+class TestBatchException(DBTestCase):
+    """
+    Make sure that exceptions raised within the context manager aren't
+    suppressed.
+    """
+
+    async def _raise_in_batch(self, query):
+        async with await query.batch(batch_size=10) as batch:
+            async for _ in batch:
+                raise ValueError("Something went wrong")
+
+    def test_exception(self):
+        self.insert_many_rows(20)
+
+        for query in (
+            Manager.select(),
+            Manager.objects(),
+            Manager.raw("SELECT * FROM manager"),
+        ):
+            with self.subTest(query=type(query).__name__):
+                with self.assertRaises(ValueError):
+                    asyncio.run(self._raise_in_batch(query))
+
+    def test_cancelled(self):
+        """
+        If the task is cancelled, the caller should be told about it.
+        """
+        self.insert_many_rows(20)
+
+        async def cancel_in_batch():
+            async with await Manager.select().batch() as batch:
+                async for _ in batch:
+                    asyncio.current_task().cancel()
+                    await asyncio.sleep(0)
+
+        with self.assertRaises(asyncio.CancelledError):
+            asyncio.run(cancel_in_batch())
+
+
 @engines_only("postgres", "cockroach")
 class TestBatchNodeArg(TestCase):
     def test_batch_extra_node(self):

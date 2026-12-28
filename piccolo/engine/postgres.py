@@ -82,7 +82,7 @@ class AsyncBatch(BaseBatch):
 
         await self.connection.close()
 
-        return exception is not None
+        return exception is None
 
 
 ###############################################################################

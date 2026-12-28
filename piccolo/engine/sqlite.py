@@ -371,7 +371,7 @@ class AsyncBatch(BaseBatch):
     async def __aexit__(self, exception_type, exception, traceback):
         await self.cursor.close()
         await self.connection.close()
-        return exception is not None
+        return exception is None
 
 
 ###############################################################################
