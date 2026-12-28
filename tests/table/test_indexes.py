@@ -37,6 +37,7 @@ class TestIndexes(TestCase):
 
 class Concert(Table):
     order = Integer()
+    capacity = Integer(db_column_name="max_capacity")
 
 
 class TestProblematicColumnName(TestCase):
@@ -61,6 +62,19 @@ class TestProblematicColumnName(TestCase):
         Concert.drop_index(columns).run_sync()
         index_names = Concert.indexes().run_sync()
         self.assertNotIn(index_name, index_names)
+
+    def test_db_column_name(self) -> None:
+        cases: list[tuple[list[Column], str]] = [
+            ([Concert.capacity], "concert_max_capacity"),
+            ([Concert.order, Concert.capacity], "concert_order_max_capacity"),
+        ]
+        for columns, index_name in cases:
+            with self.subTest(index_name=index_name):
+                Concert.create_index(columns).run_sync()
+                self.assertIn(index_name, Concert.indexes().run_sync())
+
+                Concert.drop_index(columns).run_sync()
+                self.assertNotIn(index_name, Concert.indexes().run_sync())
 
 
 class TestIndexName(TestCase):
