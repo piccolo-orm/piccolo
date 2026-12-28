@@ -634,6 +634,18 @@ class TestSelect(DBTestCase):
             ],
         )
 
+    def test_group_by_related_column(self):
+        self.insert_rows()
+        self.insert_rows()
+
+        for column in (
+            Band.manager.name,
+            QueryString("UPPER({})", Band.manager.name),
+        ):
+            with self.subTest(column=column):
+                response = Band.select(Count()).group_by(column).run_sync()
+                self.assertEqual(response, [{"count": 2}] * 3)
+
     def test_group_by_querystring(self):
         """
         Raw expressions and select aliases can be used in GROUP BY clauses.
