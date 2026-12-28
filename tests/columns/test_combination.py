@@ -67,7 +67,10 @@ class TestWhere(unittest.TestCase):
 
     def test_is_in_constraint(self):
         """
-        Make sure each of the values is used in a check constraint.
+        Make sure each of the values is used in an `is_in` check constraint.
+
+        https://github.com/piccolo-orm/piccolo/issues/1485
+
         """
         _where = Band.name.is_in(["Pythonistas", Band.manager])
         self.assertEqual(
@@ -76,6 +79,12 @@ class TestWhere(unittest.TestCase):
         )
 
     def test_not_in_constraint(self):
+        """
+        Make sure each of the values is used in a `not_in` check constraint.
+
+        https://github.com/piccolo-orm/piccolo/issues/1485
+
+        """
         _where = Band.name.not_in(["Pythonistas", Band.manager])
         self.assertEqual(
             _where.querystring_for_constraint.__str__(),
