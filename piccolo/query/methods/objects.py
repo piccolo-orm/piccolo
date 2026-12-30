@@ -270,7 +270,7 @@ class GetRelated(Generic[ReferencedTable]):
         )
 
         # Make sure that some values were returned:
-        if data is None or not any(data.values()):
+        if data is None or all(value is None for value in data.values()):
             return None
 
         references = cast(
