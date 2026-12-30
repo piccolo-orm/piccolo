@@ -118,7 +118,10 @@ class AsOf:
 
     @property
     def querystring(self) -> QueryString:
-        return QueryString(f" AS OF SYSTEM TIME '{self.interval}'")
+        # Escape single quotes so the interval can't break out of the
+        # string literal it's interpolated into.
+        interval = self.interval.replace("'", "''")
+        return QueryString(f" AS OF SYSTEM TIME '{interval}'")
 
     def __str__(self) -> str:
         return self.querystring.__str__()
