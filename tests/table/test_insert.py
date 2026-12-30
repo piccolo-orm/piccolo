@@ -365,6 +365,28 @@ class TestOnConflict(TestCase):
             ],
         )
 
+    def test_do_nothing_skipped_row_does_not_assign_wrong_id(self):
+        """
+        When ``DO NOTHING`` skips a row, the returned id must not be
+        assigned to the skipped instance.
+        """
+        Band = self.Band
+
+        skipped = Band(name=self.band.name, popularity=1000)
+        inserted = Band(name="Rustaceans", popularity=500)
+        Band.insert(skipped, inserted).on_conflict(
+            action="DO NOTHING",
+        ).run_sync()
+
+        self.assertIsNone(skipped.id)
+        self.assertFalse(skipped._exists_in_db)
+        self.assertIsNone(inserted.id)
+        self.assertFalse(inserted._exists_in_db)
+        self.assertCountEqual(
+            [i["name"] for i in Band.select(Band.name).run_sync()],
+            ["Pythonistas", "Rustaceans"],
+        )
+
     @engines_only("sqlite")
     def test_multiple_do_update(self):
         """
