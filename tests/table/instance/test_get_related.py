@@ -96,3 +96,20 @@ class TestGetRelated(AsyncTableTest):
 
         with self.assertRaises(ValueError):
             await concert.get_related(Concert.band_1._.manager)
+
+    async def test_falsy_values(self):
+        """
+        Make sure ``get_related`` still returns a related row when all of its
+        values are falsy (e.g. primary key ``0`` and empty string ``""``).
+        """
+        manager = Manager(id=0, name="")
+        await manager.save()
+
+        band = Band(name="Zeroes", manager=0, popularity=0)
+        await band.save()
+
+        related_manager = await band.get_related(Band.manager)
+        assert related_manager is not None
+        self.assertEqual(related_manager.id, 0)
+        self.assertEqual(related_manager.name, "")
+        self.assertTrue(related_manager._exists_in_db)
