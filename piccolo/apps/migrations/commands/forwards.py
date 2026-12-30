@@ -27,6 +27,12 @@ class ForwardsMigrationManager(BaseMigrationManager):
         super().__init__()
 
     async def run_migrations(self, app_config: AppConfig) -> MigrationResult:
+        migrations_folder_path = app_config.resolved_migrations_folder_path
+        if migrations_folder_path is None:
+            message = "🏁 Migrations are disabled for this app - skipping."
+            print(message)
+            return MigrationResult(success=True, message=message)
+
         already_ran = await Migration.get_migrations_which_ran(
             app_name=app_config.app_name
         )
@@ -37,9 +43,7 @@ class ForwardsMigrationManager(BaseMigrationManager):
             return MigrationResult(success=True, message=message)
 
         migration_modules: dict[str, MigrationModule] = (
-            self.get_migration_modules(
-                app_config.resolved_migrations_folder_path
-            )
+            self.get_migration_modules(migrations_folder_path)
         )
 
         ids = self.get_migration_ids(migration_modules)

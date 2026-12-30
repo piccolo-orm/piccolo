@@ -165,7 +165,8 @@ class AppConfig:
     :param app_name:
         The name of the app, for example ``'article'``.
     :param migrations_folder_path:
-        The path of the folder containing this app's migration files.
+        The path of the folder containing this app's migration files. Set
+        to ``None`` to disable migrations for this app.
     :param table_classes:
         By registering table classes, Piccolo's auto migrations can detect
         changes to tables.
@@ -182,13 +183,15 @@ class AppConfig:
     """
 
     app_name: str
-    migrations_folder_path: Union[str, pathlib.Path]
+    migrations_folder_path: Union[str, pathlib.Path, None]
     table_classes: list[type[Table]] = field(default_factory=list)
     migration_dependencies: list[str] = field(default_factory=list)
     commands: list[Union[Callable, Command]] = field(default_factory=list)
 
     @property
-    def resolved_migrations_folder_path(self) -> str:
+    def resolved_migrations_folder_path(self) -> Optional[str]:
+        if self.migrations_folder_path is None:
+            return None
         return (
             str(self.migrations_folder_path)
             if isinstance(self.migrations_folder_path, pathlib.Path)

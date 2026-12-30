@@ -30,10 +30,14 @@ class BackwardsMigrationManager(BaseMigrationManager):
         super().__init__()
 
     async def run_migrations_backwards(self, app_config: AppConfig):
+        migrations_folder_path = app_config.resolved_migrations_folder_path
+        if migrations_folder_path is None:
+            message = "🏁 Migrations are disabled for this app - skipping."
+            print(message)
+            return MigrationResult(success=True, message=message)
+
         migration_modules: dict[str, MigrationModule] = (
-            self.get_migration_modules(
-                app_config.resolved_migrations_folder_path
-            )
+            self.get_migration_modules(migrations_folder_path)
         )
 
         ran_migration_ids = await Migration.get_migrations_which_ran(

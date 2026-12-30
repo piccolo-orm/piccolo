@@ -87,6 +87,8 @@ class BaseMigrationManager(Finder):
         migration_managers: list[MigrationManager] = []
 
         migrations_folder = app_config.resolved_migrations_folder_path
+        if migrations_folder is None:
+            return []
 
         migration_modules: dict[str, MigrationModule] = (
             self.get_migration_modules(migrations_folder)

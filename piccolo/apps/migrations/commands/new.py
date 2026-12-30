@@ -95,9 +95,15 @@ def _generate_migration_meta(app_config: AppConfig) -> NewMigrationMeta:
 
     filename = f"{cleaned_app_name}_{cleaned_id}"
 
-    path = os.path.join(
-        app_config.resolved_migrations_folder_path, f"{filename}.py"
-    )
+    migrations_folder_path = app_config.resolved_migrations_folder_path
+    if migrations_folder_path is None:
+        raise ValueError(
+            f"Migrations are disabled for the '{app_config.app_name}' app "
+            "(migrations_folder_path is None), so a new migration can't "
+            "be created."
+        )
+
+    path = os.path.join(migrations_folder_path, f"{filename}.py")
 
     return NewMigrationMeta(
         migration_id=_id, migration_filename=filename, migration_path=path
@@ -249,13 +255,24 @@ async def new(
         else [app_name]
     )
 
-    for app_name in app_names:
-        print_heading(app_name)
+    for _app_name in app_names:
+        print_heading(_app_name)
         print("🚀 Creating new migration ...")
 
-        app_config = Finder().get_app_config(app_name=app_name)
+        app_config = Finder().get_app_config(app_name=_app_name)
 
-        _create_migrations_folder(app_config.resolved_migrations_folder_path)
+        migrations_folder_path = app_config.resolved_migrations_folder_path
+        if migrations_folder_path is None:
+            if app_name == "all":
+                print("🏁 Migrations are disabled for this app - skipping.")
+                continue
+            raise ValueError(
+                f"Migrations are disabled for the '{_app_name}' app "
+                "(migrations_folder_path is None), so a new migration "
+                "can't be created."
+            )
+
+        _create_migrations_folder(migrations_folder_path)
 
         try:
             await _create_new_migration(

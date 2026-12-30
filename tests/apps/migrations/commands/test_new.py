@@ -93,6 +93,23 @@ class TestNewMigrationCommand(TestCase):
         )
 
 
+class TestMigrationsDisabled(TestCase):
+    def test_create_new_migration_raises(self):
+        """
+        Creating a migration for an app with migrations disabled should
+        raise a clear error, rather than a cryptic ``TypeError``.
+        """
+        app_config = AppConfig(app_name="music", migrations_folder_path=None)
+
+        with self.assertRaises(ValueError) as manager:
+            run_sync(_create_new_migration(app_config, auto=False))
+
+        self.assertIn(
+            "Migrations are disabled for the 'music' app",
+            str(manager.exception),
+        )
+
+
 class TestGenerateMigrationMeta(TestCase):
     @patch("piccolo.apps.migrations.commands.new.now")
     def test_filename(self, now: MagicMock):

@@ -19,8 +19,16 @@ class CleanMigrationManager(BaseMigrationManager):
         """
         app_config = self.get_app_config(app_name=self.app_name)
 
+        migrations_folder_path = app_config.resolved_migrations_folder_path
+        if migrations_folder_path is None:
+            raise ValueError(
+                f"Migrations are disabled for the '{self.app_name}' app "
+                "(migrations_folder_path is None), so there's nothing "
+                "to clean."
+            )
+
         migration_module_dict = self.get_migration_modules(
-            folder_path=app_config.resolved_migrations_folder_path
+            folder_path=migrations_folder_path
         )
 
         # The migration IDs which are in migration modules.
