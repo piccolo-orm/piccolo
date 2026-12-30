@@ -307,6 +307,8 @@ def create_pydantic_model(
                     max_recursion_depth=max_recursion_depth,
                     model_name=nested_model_name,
                 )
+                if is_optional:
+                    _type = Optional[_type]
 
             tablename = (
                 column._foreign_key_meta.resolved_references._meta.tablename
@@ -320,7 +322,10 @@ def create_pydantic_model(
             }
 
             if include_readable:
-                columns[f"{column_name}_readable"] = (str, None)
+                columns[f"{column_name}_readable"] = (
+                    Optional[str],
+                    None,
+                )
         else:
             # This is used to tell Piccolo Admin that we want to display these
             # values using a specific widget.
