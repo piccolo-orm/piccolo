@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABCMeta, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from importlib.util import find_spec
 from string import Formatter
 from typing import TYPE_CHECKING, Any, Optional
@@ -161,6 +161,11 @@ class QueryString(Selectable):
                 dt_string = arg.isoformat()
                 converted_args.append(f"'{dt_string}'")
             elif _type == UUID or _type == apgUUID:
+                converted_args.append(f"'{arg}'")
+            elif _type in (bytes, bytearray, memoryview):
+                # Postgres bytea hex format, e.g. '\xdeadbeef'
+                converted_args.append(f"'\\x{bytes(arg).hex()}'")
+            elif _type == timedelta:
                 converted_args.append(f"'{arg}'")
             elif arg is None:
                 converted_args.append("null")
