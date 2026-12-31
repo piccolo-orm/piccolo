@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Union
 
 from piccolo.columns.operators.comparison import (
@@ -261,6 +262,14 @@ class Where(CombinableMixin):
 
             return QueryString(template, *args)
 
+    def _engine_type(self) -> str:
+        try:
+            return self.column._meta.engine_type
+        except Exception:
+            # No engine configured - fall back to Postgres, which is
+            # Piccolo's default engine.
+            return "postgres"
+
     @property
     def querystring_for_constraint(self) -> QueryString:
         """
@@ -273,23 +282,35 @@ class Where(CombinableMixin):
         def stringify_column(column: Column) -> str:
             return f'"{column._meta.db_column_name}"'
 
+        def convert_value(value: Any) -> Any:
+            if isinstance(value, Column):
+                return QueryString(stringify_column(value))
+
+            if isinstance(value, (bytes, bytearray, memoryview)):
+                # The literal syntax for bytes differs between engines:
+                # Postgres uses bytea hex format, SQLite uses blob literals.
+                hex_value = bytes(value).hex()
+                if self._engine_type() == "sqlite":
+                    return QueryString(f"x'{hex_value}'")
+                return QueryString(f"'\\x{hex_value}'")
+
+            if isinstance(value, timedelta):
+                if self._engine_type() == "sqlite":
+                    # Interval columns are stored as seconds in SQLite.
+                    return value.total_seconds()
+                return QueryString(f"'{value}'")
+
+            return value
+
         args: list[Any] = []
         if self.value != UNDEFINED:
-            args.append(
-                QueryString(stringify_column(self.value))
-                if isinstance(self.value, Column)
-                else self.value
-            )
+            args.append(convert_value(self.value))
 
         if not isinstance(self.values, Undefined):
             args.append(
                 self.get_values_querystring(
                     values=[
-                        (
-                            QueryString(stringify_column(value))
-                            if isinstance(value, Column)
-                            else value
-                        )
+                        convert_value(value)
                         for value in self.values  # type: ignore
                     ]
                 )
