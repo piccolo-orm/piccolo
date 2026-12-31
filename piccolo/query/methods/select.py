@@ -589,10 +589,17 @@ class Select(Query[TableInstance, list[dict[str, Any]]]):
             self.order_by_delegate.get_order_by_columns()
         )
 
+        group_by = self.group_by_delegate._group_by
+        group_by_joins = self._get_joins(group_by.columns) if group_by else []
+
         # Combine all joins, and remove duplicates
         joins: list[str] = list(
             OrderedDict.fromkeys(
-                select_joins + where_joins + having_joins + order_by_joins
+                select_joins
+                + where_joins
+                + having_joins
+                + order_by_joins
+                + group_by_joins
             )
         )
 
@@ -641,9 +648,9 @@ class Select(Query[TableInstance, list[dict[str, Any]]]):
             query += " WHERE {}"
             args.append(self.where_delegate._where.querystring)
 
-        if self.group_by_delegate._group_by:
+        if group_by:
             query += "{}"
-            args.append(self.group_by_delegate._group_by.querystring)
+            args.append(group_by.querystring)
 
         if self.having_delegate._where:
             query += " HAVING {}"
