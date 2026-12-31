@@ -549,7 +549,7 @@ class Select(Query[TableInstance, list[dict[str, Any]]]):
 
                 pk_name = column._meta.call_chain[
                     index
-                ]._foreign_key_meta.resolved_target_column._meta.name
+                ]._foreign_key_meta.resolved_target_column._meta.db_column_name
 
                 _joins.append(
                     f'LEFT JOIN {right_tablename} "{table_alias}"'
