@@ -92,8 +92,10 @@ class Limit:
     number: int
 
     def __post_init__(self):
-        if not isinstance(self.number, int):
+        if isinstance(self.number, bool) or not isinstance(self.number, int):
             raise TypeError("Limit must be an integer")
+        if self.number < 0:
+            raise ValueError("Limit must not be negative")
 
     @property
     def querystring(self) -> QueryString:
@@ -131,8 +133,10 @@ class Offset:
     number: int
 
     def __post_init__(self):
-        if not isinstance(self.number, int):
+        if isinstance(self.number, bool) or not isinstance(self.number, int):
             raise TypeError("Offset must be an integer")
+        if self.number < 0:
+            raise ValueError("Offset must not be negative")
 
     @property
     def querystring(self) -> QueryString:
