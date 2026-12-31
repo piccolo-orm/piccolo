@@ -1,4 +1,5 @@
 import unittest
+from datetime import timedelta
 
 from tests.example_apps.music.tables import Band, Concert
 
@@ -90,6 +91,57 @@ class TestWhere(unittest.TestCase):
             _where.querystring_for_constraint.__str__(),
             '"band_1" NOT IN (1, "band_2")',
         )
+
+    def test_bytes_constraint(self):
+        """
+        Bytes values in a check constraint should be rendered as a valid
+        SQL literal for the engine, not as a Python ``bytes`` repr.
+        """
+        from piccolo.columns import Bytea
+        from piccolo.engine.finder import engine_finder
+        from piccolo.table import Table
+
+        class File(Table):
+            data = Bytea()
+
+        engine = engine_finder()
+        expected = (
+            "\"data\" != x''"
+            if engine and engine.engine_type == "sqlite"
+            else "\"data\" != '\\x'"
+        )
+        _where = File.data != b""
+        self.assertEqual(_where.querystring_for_constraint.__str__(), expected)
+
+        expected = (
+            "\"data\" IN (x'dead', x'beef')"
+            if engine and engine.engine_type == "sqlite"
+            else "\"data\" IN ('\\xdead', '\\xbeef')"
+        )
+        _where = File.data.is_in([b"\xde\xad", b"\xbe\xef"])
+        self.assertEqual(_where.querystring_for_constraint.__str__(), expected)
+
+    def test_timedelta_constraint(self):
+        """
+        Timedelta values in a check constraint should be rendered as a
+        valid SQL literal for the engine, not as a Python ``timedelta``
+        repr.
+        """
+        from piccolo.columns import Interval
+        from piccolo.engine.finder import engine_finder
+        from piccolo.table import Table
+
+        class Event(Table):
+            duration = Interval()
+
+        engine = engine_finder()
+        expected = (
+            '"duration" > 86400.0'
+            if engine and engine.engine_type == "sqlite"
+            else "\"duration\" > '1 day, 0:00:00'"
+        )
+        _where = Event.duration > timedelta(days=1)
+        self.assertEqual(_where.querystring_for_constraint.__str__(), expected)
 
 
 class TestAnd(unittest.TestCase):
