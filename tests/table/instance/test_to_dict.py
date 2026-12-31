@@ -64,6 +64,24 @@ class TestToDict(DBTestCase):
         dictionary = instance.to_dict(Manager.name)
         self.assertDictEqual(dictionary, {"name": "Guido"})
 
+    def test_nested_whole_object(self):
+        """
+        Make sure that asking for a nested object as a whole returns all of its
+        columns.
+        """
+        self.insert_row()
+
+        instance = Band.objects(Band.manager).first().run_sync()
+        assert instance is not None
+        dictionary = instance.to_dict(Band.name, Band.manager)
+        self.assertDictEqual(
+            dictionary,
+            {
+                "name": "Pythonistas",
+                "manager": {"id": instance.manager.id, "name": "Guido"},
+            },
+        )
+
     def test_nested_filter(self):
         """
         Make sure that `to_dict` works correctly with nested objects and

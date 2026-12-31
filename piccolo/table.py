@@ -847,7 +847,24 @@ class Table(metaclass=TableMetaclass):
         for column in filtered_columns if columns else self._meta.columns:
             value = getattr(self, column._meta.name)
             if isinstance(value, Table):
-                value = value.to_dict(*columns)
+                # Only pass on the columns which belong to this nested object.
+                # If there are none (e.g. `Band.manager` was requested as a
+                # whole), all of its columns are included.
+                child_columns = [
+                    i
+                    for i in columns
+                    if any(
+                        parent._meta.table == self.__class__
+                        and parent._meta.name == column._meta.name
+                        for parent in i._meta.call_chain
+                    )
+                    or (
+                        not i._meta.call_chain
+                        and i._meta.table == value.__class__
+                        and i._meta.table != self.__class__
+                    )
+                ]
+                value = value.to_dict(*child_columns)
 
             output[alias_names.get(column._meta.name) or column._meta.name] = (
                 value
