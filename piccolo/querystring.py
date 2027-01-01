@@ -82,7 +82,8 @@ class QueryString(Selectable):
     ) -> None:
         """
         :param template:
-            The SQL query, with curly brackets as placeholders for any values::
+            The SQL query, with curly brackets as placeholders for any values.
+            Double literal braces ({{ and }}) to escape them::
 
                 "WHERE {} = {}"
 
@@ -145,11 +146,6 @@ class QueryString(Selectable):
         _, bundled, combined_args = self.bundle(
             start_index=1, bundled=[], combined_args=[]
         )
-        template = "".join(
-            fragment.prefix + ("" if fragment.no_arg else "{}")
-            for fragment in bundled
-        )
-
         # Do some basic type conversion here.
         converted_args = []
         for arg in combined_args:
@@ -167,7 +163,11 @@ class QueryString(Selectable):
             else:
                 converted_args.append(arg)
 
-        return template.format(*converted_args)
+        values = iter(converted_args)
+        return "".join(
+            fragment.prefix + ("" if fragment.no_arg else format(next(values)))
+            for fragment in bundled
+        )
 
     def bundle(
         self,
@@ -175,36 +175,29 @@ class QueryString(Selectable):
         bundled: Optional[list[Fragment]] = None,
         combined_args: Optional[list] = None,
     ):
-        # Split up the string, separating by {}.
-        fragments = [
-            Fragment(prefix=i[0]) for i in Formatter().parse(self.template)
-        ]
-
         bundled = [] if bundled is None else bundled
         combined_args = [] if combined_args is None else combined_args
 
-        for index, fragment in enumerate(fragments):
-            try:
-                value = self.args[index]
-            except IndexError:
-                # trailing element
-                fragment.no_arg = True
-                bundled.append(fragment)
-            else:
-                if isinstance(value, QueryString):
-                    fragment.no_arg = True
-                    bundled.append(fragment)
+        index = 0
+        for prefix, field_name, _, _ in Formatter().parse(self.template):
+            # Escaped braces also produce literal-only fragments.
+            if field_name is None or index >= len(self.args):
+                bundled.append(Fragment(prefix=prefix, no_arg=True))
+                continue
 
-                    start_index, _, _ = value.bundle(
-                        start_index=start_index,
-                        bundled=bundled,
-                        combined_args=combined_args,
-                    )
-                else:
-                    fragment.index = start_index
-                    bundled.append(fragment)
-                    start_index += 1
-                    combined_args.append(value)
+            value = self.args[index]
+            index += 1
+            if isinstance(value, QueryString):
+                bundled.append(Fragment(prefix=prefix, no_arg=True))
+                start_index, _, _ = value.bundle(
+                    start_index=start_index,
+                    bundled=bundled,
+                    combined_args=combined_args,
+                )
+            else:
+                bundled.append(Fragment(prefix=prefix, index=start_index))
+                start_index += 1
+                combined_args.append(value)
 
         return (start_index, bundled, combined_args)
 
