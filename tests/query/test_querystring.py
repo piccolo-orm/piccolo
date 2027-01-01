@@ -30,6 +30,24 @@ class TestQueryString(TestCase):
         qs = QueryString("SELECT name FROM band")
         self.assertEqual(qs.compile_string(), ("SELECT name FROM band", []))
 
+    def test_escaped_braces(self):
+        qs = QueryString("SELECT '{{}}', {}", 42)
+        self.assertEqual(qs.compile_string("sqlite"), ("SELECT '{}', ?", [42]))
+        self.assertEqual(str(qs), "SELECT '{}', 42")
+
+    def test_nested_escaped_braces(self):
+        qs = QueryString(
+            "SELECT {}, {}, {}",
+            1,
+            QueryString("COALESCE('{{}}', {})", "a'b"),
+            3,
+        )
+        self.assertEqual(
+            qs.compile_string(),
+            ("SELECT $1, COALESCE('{}', $2), $3", [1, "a'b", 3]),
+        )
+        self.assertEqual(str(qs), "SELECT 1, COALESCE('{}', 'a''b'), 3")
+
     def test_string_escapes_quotes(self):
         """
         ``Check`` constraints use ``__str__``, so the output must be valid SQL.
