@@ -501,3 +501,55 @@ class TestOnConflict(TestCase):
                 }
             ],
         )
+
+    def test_do_nothing_partial_conflict_does_not_misassign_ids(self):
+        """
+        When some rows are skipped by ON CONFLICT DO NOTHING, the returned
+        primary keys must not be assigned positionally to the wrong instances.
+        """
+        Band = self.Band
+
+        conflicting = Band(name=self.band.name, popularity=500)
+        new_band = Band(name="Rustaceans", popularity=2000)
+
+        response = (
+            Band.insert(conflicting, new_band)
+            .on_conflict(action="DO NOTHING")
+            .run_sync()
+        )
+
+        self.assertEqual(len(response), 1)
+        self.assertFalse(conflicting._exists_in_db)
+        self.assertNotEqual(conflicting.id, response[0]["id"])
+        self.assertFalse(new_band._exists_in_db)
+        self.assertNotEqual(new_band.id, response[0]["id"])
+
+        # Calling remove() on the skipped instance must not delete the
+        # newly inserted row.
+        conflicting.remove().run_sync()
+        self.assertEqual(
+            [row["name"] for row in Band.select(Band.name).run_sync()],
+            ["Pythonistas", "Rustaceans"],
+        )
+
+    def test_do_nothing_no_conflict_assigns_ids(self):
+        """
+        When ON CONFLICT DO NOTHING skips no rows, primary keys and
+        _exists_in_db are still assigned to every instance.
+        """
+        Band = self.Band
+
+        first = Band(name="Rustaceans", popularity=2000)
+        second = Band(name="Gophers", popularity=1500)
+
+        response = (
+            Band.insert(first, second)
+            .on_conflict(action="DO NOTHING")
+            .run_sync()
+        )
+
+        self.assertEqual(len(response), 2)
+        self.assertTrue(first._exists_in_db)
+        self.assertEqual(first.id, response[0]["id"])
+        self.assertTrue(second._exists_in_db)
+        self.assertEqual(second.id, response[1]["id"])
