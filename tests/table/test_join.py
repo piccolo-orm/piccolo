@@ -355,6 +355,25 @@ class TestProxyColumns(TestCase):
 
 class TestObjectsJoin(TestJoin):
 
+    def test_prefetch_null_foreign_key(self):
+        Band(name="Unmanaged", manager=None).save().run_sync()
+
+        band = (
+            Band.objects(Band.manager).get(Band.name == "Unmanaged").run_sync()
+        )
+        assert band is not None
+        self.assertIsNone(band.manager)
+
+    def test_prefetch_nested_null_foreign_key(self):
+        Band.update({Band.manager: None}).where(
+            Band.name == "Pythonistas"
+        ).run_sync()
+
+        concert = Concert.objects(Concert.band_1._.manager).first().run_sync()
+        assert concert is not None
+        self.assertIsInstance(concert.band_1, Band)
+        self.assertIsNone(concert.band_1.manager)
+
     def test_objects_nested(self):
         """
         Make sure the prefetch argument works correctly for objects.

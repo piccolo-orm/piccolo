@@ -61,6 +61,13 @@ def make_nested_object(
                 related_table_class = (
                     fk_column._foreign_key_meta.resolved_references
                 )
+                # A NULL primary key means the LEFT JOIN found no row.
+                primary_key = related_table_class._meta.primary_key
+                pk_name = primary_key._meta.db_column_name
+                if pk_name in value and value[pk_name] is None:
+                    table_params[key] = None
+                    continue
+
                 table_params[key] = make_nested_object(
                     value,
                     related_table_class,
