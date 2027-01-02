@@ -96,6 +96,12 @@ class Insert(
         """
         Assign the ids of the created rows to the model instances.
         """
+        # When ON CONFLICT DO NOTHING skips some rows, only the inserted rows
+        # are returned, so positional matching would assign the wrong primary
+        # key and `_exists_in_db` flag to skipped instances.
+        if len(results) != len(self.add_delegate._add):
+            return
+
         for index, row in enumerate(results):
             table_instance: Table = self.add_delegate._add[index]
             setattr(
